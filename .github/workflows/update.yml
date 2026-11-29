@@ -1,6 +1,6 @@
 name: update data
 on:
-  schedule: [{cron: "7 * * * *"}]  # every hour
+  schedule: [{cron: "*/15 * * * *"}]  # GitHub throttles cron; more slots = more real runs
   workflow_dispatch:
 permissions:
   contents: write
