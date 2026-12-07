@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Remote TV">
+<meta name="theme-color" content="#111214">
+<title>Remote TV</title>
+<style>
+  :root { color-scheme: dark; --bg:#111214; --pad:#1d1f23; --key:#2a2d33; --ink:#eceef2; --dim:#8b909a; --ok:#3d7cf5; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font: 16px/1.3 -apple-system, system-ui, sans-serif; -webkit-user-select:none; user-select:none; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:36px;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
+  button { font:inherit; color:inherit; border:0; touch-action:manipulation; cursor:pointer; }
+  #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:14px; min-height:20px; }
+  #dot { width:8px; height:8px; border-radius:50%; background:#d9822b; }
+  #status.on #dot { background:#3ecf6e; }
+  #status.off #dot { background:#e5484d; }
+  #help { display:none; max-width:320px; text-align:center; color:var(--dim); font-size:14px; }
+  #help a { color:var(--ok); }
+  #status.off ~ #help { display:block; }
+  .dpad { position:relative; width:min(78vw, 300px); aspect-ratio:1; border-radius:50%; background:var(--pad); }
+  .dpad button { position:absolute; display:grid; place-items:center; background:transparent; }
+  .dpad svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .up    { top:0; left:30%; width:40%; height:30%; }
+  .down  { bottom:0; left:30%; width:40%; height:30%; }
+  .left  { left:0; top:30%; width:30%; height:40%; }
+  .right { right:0; top:30%; width:30%; height:40%; }
+  .ok { top:30%; left:30%; width:40%; height:40%; border-radius:50%; background:var(--key) !important;
+        font-weight:600; letter-spacing:.04em; }
+  .row { display:flex; gap:20px; }
+  .row button { width:84px; height:56px; border-radius:28px; background:var(--key); display:grid; place-items:center; }
+  .row svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  button.hit { filter:brightness(1.6); transform:scale(.96); }
+  .dpad button.hit:not(.ok) { color:var(--ok); }
+</style>
+</head>
+<body>
+  <div id="status"><span id="dot"></span><span id="msg">Menyambung ke TV…</span></div>
+  <p id="help">Belum nyambung. Pastikan iPhone di wifi rumah dan TV nyala.
+    Kalau baru pertama: buka <a href="https://192.168.1.4:8002/api/v2/" target="_blank">sertifikat TV</a>,
+    pilih <b>Show Details → visit this website</b>, lalu balik ke sini dan tap layar.</p>
+
+  <div class="dpad">
+    <button class="up" data-key="KEY_UP" data-repeat aria-label="Atas"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button class="left" data-key="KEY_LEFT" data-repeat aria-label="Kiri"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="ok" data-key="KEY_ENTER" aria-label="OK">OK</button>
+    <button class="right" data-key="KEY_RIGHT" data-repeat aria-label="Kanan"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="down" data-key="KEY_DOWN" data-repeat aria-label="Bawah"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+
+  <div class="row">
+    <button data-key="KEY_RETURN" aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+    <button data-key="KEY_HOME" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg></button>
+  </div>
+
+<script>
+// Langsung ke TV Samsung lewat WebSocket aman (:8002, sertifikat self-signed TV). Pertama kali TV minta Allow;
+// token disimpan di localStorage iPhone, jadi berikutnya tanpa popup. Port 8001 polos ditolak TV ini.
+const TV = '192.168.1.4';
+const NAME = btoa('iPhone Remote');
+const status = document.getElementById('status'), msg = document.getElementById('msg');
+let ws = null, ready = false, queue = [];
+
+function setStatus(cls, text) { status.className = cls; msg.textContent = text; }
+
+function connect() {
+  if (ws && ws.readyState <= 1) return;
+  ready = false;
+  setStatus('', 'Menyambung ke TV…');
+  const token = localStorage.getItem('tvToken');
+  ws = new WebSocket(`wss://${TV}:8002/api/v2/channels/samsung.remote.control?name=${NAME}` + (token ? `&token=${token}` : ''));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'ms.channel.connect') {
+      if (m.data && m.data.token) localStorage.setItem('tvToken', m.data.token);
+      ready = true; setStatus('on', 'Tersambung');
+      queue.splice(0).forEach(send);
+    } else if (m.event === 'ms.channel.unauthorized') {
+      localStorage.removeItem('tvToken'); setStatus('off', 'Ditolak TV. Tap layar lalu pilih Allow di TV.');
+    }
+  };
+  ws.onopen = () => { if (!localStorage.getItem('tvToken')) setStatus('', 'Pilih Allow di layar TV…'); };
+  ws.onclose = () => { ready = false; if (!status.classList.contains('off')) setStatus('off', 'Terputus'); };
+  ws.onerror = () => setStatus('off', 'Nggak bisa nyambung ke TV');
+}
+
+function send(key) {
+  if (!ready) { if (queue.length < 3) queue.push(key); connect(); return; }
+  ws.send(JSON.stringify({ method: 'ms.remote.control',
+    params: { Cmd: 'Click', DataOfCmd: key, Option: 'false', TypeOfRemote: 'SendRemoteKey' } }));
+}
+
+// Tahan tombol panah = ulang terus, seperti remote fisik.
+document.querySelectorAll('[data-key]').forEach((b) => {
+  let delay, every;
+  const stop = () => { clearTimeout(delay); clearInterval(every); b.classList.remove('hit'); };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); b.classList.add('hit'); send(b.dataset.key);
+    if (b.hasAttribute('data-repeat')) delay = setTimeout(() => { every = setInterval(() => send(b.dataset.key), 140); }, 400);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, stop));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+document.body.addEventListener('click', (e) => { if (!e.target.closest('button, a')) connect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
+connect();
+</script>
+</body>
+</html>
