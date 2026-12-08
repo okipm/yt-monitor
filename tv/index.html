@@ -41,6 +41,11 @@
   .power { position:fixed; top:max(16px, env(safe-area-inset-top)); right:20px; width:44px; height:44px; border-radius:50%;
            background:var(--key); color:#ff6b6b; display:grid; place-items:center; }
   .power svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; }
+  .kbd { display:flex; gap:10px; width:min(320px, 90vw); }
+  .kbd input { flex:1; min-width:0; height:48px; border-radius:24px; border:0; padding:0 18px; font-size:17px;
+               background:var(--key); color:inherit; outline:none; }
+  .kbd input.ime { box-shadow:0 0 0 2px var(--ok); }
+  .kbd button { height:48px; padding:0 18px; border-radius:24px; background:var(--key); font-weight:600; }
   button.hit { filter:brightness(1.6); transform:scale(.96); }
   .dpad button.hit:not(.ok) { color:var(--ok); }
 </style>
@@ -74,6 +79,16 @@
   </div>
 
   <div class="row">
+    <button data-key="KEY_PLAY" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg></button>
+    <button data-key="KEY_PAUSE" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+
+  <form class="kbd" id="kbd" autocomplete="off">
+    <input id="txt" type="search" enterkeyhint="send" placeholder="Ketik ke TV…" aria-label="Ketik ke TV">
+    <button type="submit">Kirim</button>
+  </form>
+
+  <div class="row">
     <button data-key="KEY_VOLDOWN" data-repeat aria-label="Volume turun"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
     <button data-key="KEY_MUTE" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg></button>
     <button data-key="KEY_VOLUP" data-repeat aria-label="Volume naik"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
@@ -101,6 +116,10 @@ function connect() {
       if (m.data && m.data.token) localStorage.setItem('tvToken', m.data.token);
       ready = true; setStatus('on', 'Tersambung');
       queue.splice(0).forEach(send);
+    } else if (m.event === 'ms.remote.imeStart') {
+      txt.classList.add('ime'); setStatus('on', 'Keyboard TV terbuka, ketik di bawah');
+    } else if (m.event === 'ms.remote.imeEnd') {
+      txt.classList.remove('ime'); setStatus('on', 'Tersambung');
     } else if (m.event === 'ms.channel.unauthorized') {
       localStorage.removeItem('tvToken'); setStatus('off', 'Ditolak TV. Tap layar lalu pilih Allow di TV.');
     }
@@ -115,6 +134,21 @@ function send(key) {
   ws.send(JSON.stringify({ method: 'ms.remote.control',
     params: { Cmd: 'Click', DataOfCmd: key, Option: 'false', TypeOfRemote: 'SendRemoteKey' } }));
 }
+
+// Ketik: isi kolom pencarian yang lagi kebuka di TV (YouTube dll), lalu Enter = cari.
+const txt = document.getElementById('txt');
+function sendText(t) {
+  if (!ready) { connect(); setStatus('off', 'Belum nyambung, coba kirim lagi'); return false; }
+  ws.send(JSON.stringify({ method: 'ms.channel.emit', params: { event: 'custom.remote.textReceived', to: 'broadcast' } }));
+  ws.send(JSON.stringify({ method: 'ms.remote.control', params: { Cmd: btoa(unescape(encodeURIComponent(t))),
+    DataOfCmd: 'base64', TypeOfRemote: 'SendInputString' } }));
+  ws.send(JSON.stringify({ method: 'ms.remote.control', params: { TypeOfRemote: 'SendInputEnd' } }));
+  return true;
+}
+document.getElementById('kbd').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (txt.value && sendText(txt.value)) { txt.value = ''; txt.blur(); }
+});
 
 // Buka app: REST https :8002 (TV tanpa CORS -> no-cors, tetap terkirim). WebSocket ed.apps.launch didiamkan TV ini,
 // dan REST http :8001 diblokir Safari dari halaman https.
@@ -135,7 +169,7 @@ document.querySelectorAll('[data-key]').forEach((b) => {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, stop));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 });
-document.body.addEventListener('click', (e) => { if (!e.target.closest('button, a')) connect(); });
+document.body.addEventListener('click', (e) => { if (!e.target.closest('button, a, input')) connect(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
 connect();
 </script>
