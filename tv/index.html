@@ -35,9 +35,9 @@
   .row { display:flex; gap:20px; }
   .row button { width:84px; height:56px; border-radius:28px; background:var(--key); display:grid; place-items:center; }
   .row svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
-  .apps { display:flex; gap:10px; }
+  .apps { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
   .apps button { height:44px; padding:0 16px; border-radius:22px; background:var(--key); font-weight:600; font-size:15px; }
-  .netflix { color:#ff3b3f; } .youtube { color:#ff5a5a; } .disney { color:#7fb2ff; }
+  .netflix { color:#ff3b3f; } .youtube { color:#ff5a5a; } .disney { color:#7fb2ff; } .spotify { color:#1ed760; }
   .power { position:fixed; top:max(16px, env(safe-area-inset-top)); right:20px; width:44px; height:44px; border-radius:50%;
            background:var(--key); color:#ff6b6b; display:grid; place-items:center; }
   .power svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; }
@@ -57,6 +57,7 @@
     <button class="netflix" data-app="3201907018807">Netflix</button>
     <button class="youtube" data-app="111299001912">YouTube</button>
     <button class="disney" data-app="3201901017640">Disney+</button>
+    <button class="spotify" data-app="3201606009684">Spotify</button>
   </div>
 
   <div class="dpad">
